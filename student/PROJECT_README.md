@@ -75,6 +75,8 @@ Course code version: upstream commit `e5d3d69`. Environment record: Python 3.12.
 
 ## Governance and limitations
 
+Full governance note: [GOVERNANCE.md](GOVERNANCE.md) (dataset and ownership, lineage and access, quality and retention).
+
 - **Data:** the fixed synthetic dataset MASAR_SMALL_V1 (all IDs start with `SYN_`, and GPS rows carry `synthetic: true`). It contains no real personal data. The source files are kept unchanged and verified by SHA-256 against the manifest on every run.
 - **Lineage:** every Bronze row records its source file, source hash, batch ID and ingestion time.
 - **Executed controls so far:** manifest and file hash verification, the duplicate-batch guard, append-only Bronze writes, and the Bronze verification checks. Ownership, access and retention policies are design decisions to be documented on Day 4.
