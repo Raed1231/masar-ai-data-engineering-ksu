@@ -45,3 +45,23 @@ Run Masar batch processing on **scheduled** compute (about 2 h of work plus 0.25
 - **Latency:** data is only as fresh as the last scheduled run.
 - **Counterexample:** if work reaches **23.25 h/day** the costs are equal, and at **23.75 h/day** scheduled is 30 TU *more* expensive. A continuous streaming workload, or a strict latency SLA, would favour always-on compute.
 - These are teaching units, not provider prices. Real pricing, egress and tax are excluded.
+
+## D3 · ELT with `trip_id` as the Silver business key (Day 2)
+
+### Decision
+
+Load raw receipts first and transform inside the lakehouse (**ELT**): staging, then Silver, with dbt and Spark applying the same rules. Silver keeps **one row per `trip_id`**. Conflicts are detected *before* deduplication, and a deterministic `row_number()` (revision, source file, hash, batch) selects the row. Delta `MERGE` inserts only new keys.
+
+**Alternatives considered:** `driver_id` (only 6 values, so it would merge many trips together), trip date (many trips per day), or ETL that cleans before landing (which would lose the raw redelivery history kept in Bronze).
+
+### Reason and evidence
+
+- **LO3/LO4:** the five scenarios gave 72 → 72 → 75 → 75 → 75 Silver trips while Bronze grew 144 → 147 → 150. The replay added receipts, not trips (same business digest).
+- dbt reproduced the same counts (72, 72, 75, 75) and fares with 0 warnings, so both engines agree on the rule.
+
+### Consequences
+
+- Day 2 refuses a changed payload for an existing trip. Approved corrections (`correction.csv`) need an explicit revision policy on Day 3.
+- The batch guard and merge assume a **single writer**; concurrent writers would need transactional coordination.
+- dbt's incremental look-back uses ingestion time (3 days), not trip date, so late trips are not dropped. A delivery more than 3 days late would need `reprocess_all`.
+

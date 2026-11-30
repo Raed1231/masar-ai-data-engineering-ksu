@@ -4,7 +4,7 @@
 
 [Course home](https://github.com/almiyead-rgb/masar-ai-data-engineering-ksu)
 
-> **Status:** Day 1 sections are completed from my own Colab run on 2026-11-30. Streaming, quality-gate and quarantine evidence (Day 4) and the final serving lineage (Day 5) are marked *pending* and will be added from those runs. This note is not legal advice or a compliance certificate.
+> **Status:** Day 1 and Day 2 sections are completed from my own Colab run on 2026-11-30. Streaming, quality-gate and quarantine evidence (Day 4) and the final serving lineage (Day 5) are marked *pending* and will be added from those runs. This note is not legal advice or a compliance certificate.
 
 ## Dataset and ownership
 
@@ -52,7 +52,20 @@ reports/bronze.json, reports/source_inspection.json, reports/benchmark.json
 
 Any Bronze row traces back to the exact source file and its hash, the delivery (`_batch_id`) and the ingestion time. The `verify_bronze` check `payloads_and_source_hashes_preserved` was `true`.
 
-**Pending:** Silver/dbt lineage (Day 2), correction history (Day 3), Kafka topic/partition/offset to raw Delta (Day 4), and the Gold/serving release (Day 5).
+### Day 2 lineage (executed)
+
+```
+bronze/trips (150 receipts) + bronze/drivers + bronze/gps_events
+        │  typed staging (Delta, receipt grain: stg_trips 144 → 150, stg_drivers 6, stg_gps 216)
+        ▼
+silver_candidates: driver join (grain-preserving) → SHA-256 payload hash → conflict check → row_number per trip_id
+        ▼
+mini_lakehouse/silver/trips (Delta, 75 rows, one per trip_id; keeps _source_file, _source_sha256, _payload_hash)
+```
+
+dbt repeats the same rules: `stg_*` → `int_trip_candidates` → `silver_trips` (incremental, 3-day look-back on `_ingested_at`) → `mart_city_daily`. Evidence: [Lab 03 notes](day02/LAB03_NOTES.md). Each Silver row still carries the source file and hash of the receipt it was chosen from.
+
+**Pending:** correction history (Day 3), Kafka topic/partition/offset to raw Delta (Day 4), and the Gold/serving release (Day 5).
 
 ### Intended access per layer (design decision)
 
