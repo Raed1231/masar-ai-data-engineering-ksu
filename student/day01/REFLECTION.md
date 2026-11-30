@@ -1,5 +1,7 @@
 # Day 1 reflection
 
+**Author:** Raed Alokaili
+
 ## Question
 
 Bronze contains 144 trip receipt rows, but only 72 unique trip IDs. How many business trips do you have, and why should the raw receipt history be retained?

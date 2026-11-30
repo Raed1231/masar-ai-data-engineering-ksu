@@ -1,5 +1,7 @@
 # Day 1 — Lab 02 evidence notes
 
+**Author:** Raed Alokaili
+
 [Course home](https://github.com/almiyead-rgb/masar-ai-data-engineering-ksu)
 
 **Status: COMPLETED** with observed evidence from my own Colab run on 2026-11-30.

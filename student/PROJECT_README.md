@@ -1,5 +1,7 @@
 # My Masar Mini-Lakehouse project
 
+**Author:** Raed Alokaili
+
 > **Progress:** Day 1 (Architecture and Bronze) is complete. Days 2–5 are not run yet; their rows below are marked *pending* and will be filled from my own runs.
 
 ## Course credit

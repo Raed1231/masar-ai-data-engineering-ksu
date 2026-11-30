@@ -1,5 +1,7 @@
 # Benchmark evidence
 
+**Author:** Raed Alokaili
+
 [Course home](https://github.com/almiyead-rgb/masar-ai-data-engineering-ksu)
 
 ## Day 1 · CSV vs. Delta scan (Lab 02)

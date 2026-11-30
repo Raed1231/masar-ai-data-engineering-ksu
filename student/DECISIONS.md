@@ -1,5 +1,7 @@
 # Architecture decision log
 
+**Author:** Raed Alokaili
+
 [Course home](https://github.com/almiyead-rgb/masar-ai-data-engineering-ksu)
 
 ## D1 · Lakehouse with a Bronze/Silver/Gold medallion layout (Day 1)
