@@ -65,3 +65,23 @@ Load raw receipts first and transform inside the lakehouse (**ELT**): staging, t
 - The batch guard and merge assume a **single writer**; concurrent writers would need transactional coordination.
 - dbt's incremental look-back uses ingestion time (3 days), not trip date, so late trips are not dropped. A delivery more than 3 days late would need `reprocess_all`.
 
+## D4 · Revision-based corrections and sandbox-only maintenance (Day 3)
+
+### Decision
+
+Approved corrections **replace** values by `source_revision`, applied with a single Delta `MERGE`: missing key → insert, higher revision → update, same revision and same payload → keep, lower revision → ignore, same revision with a different payload → stop before MERGE. Constraints, schema evolution, compaction, DELETE/RESTORE and VACUUM are tried only on fresh sandbox copies, never on trusted Silver.
+
+**Alternatives considered:** adding a fare difference (+5.00) to the existing value, which double-counts on every replay; overwriting the whole table, which loses history; or enabling global schema auto-merge, which silently accepts unexpected columns.
+
+### Reason and evidence
+
+- **LO4/LO6:** SYN_T0001 went from 18.00 to 23.00 once. The replay and the stale redelivery kept the business digest `1321d375…`, and the total stayed SAR 1,880.60.
+- A same-revision conflict (24.00) and a mixed batch containing a −5.00 fare were rejected with the committed table unchanged.
+- `versionAsOf 1` still returns the Day 2 values, and RESTORE on a copy created a new commit (v2) instead of erasing history.
+
+### Consequences
+
+- Every replay still adds a MERGE commit (v3, v4) with no value change. That costs history entries, not correctness.
+- VACUUM ran as a 168-hour **dry run** only. Real file deletion would limit how far back time travel can go, so retention must be agreed before running it for real.
+- Schema changes need an explicit per-write approval (`mergeSchema`), which adds friction but prevents silent contract drift.
+

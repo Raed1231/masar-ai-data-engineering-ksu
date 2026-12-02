@@ -4,7 +4,7 @@
 
 [Course home](https://github.com/almiyead-rgb/masar-ai-data-engineering-ksu)
 
-> **Status:** Day 1 and Day 2 sections are completed from my own Colab run on 2026-11-30. Streaming, quality-gate and quarantine evidence (Day 4) and the final serving lineage (Day 5) are marked *pending* and will be added from those runs. This note is not legal advice or a compliance certificate.
+> **Status:** Day 1–3 sections are completed from my own Colab run on 2026-11-30. Streaming, quality-gate and quarantine evidence (Day 4) and the final serving lineage (Day 5) are marked *pending* and will be added from those runs. This note is not legal advice or a compliance certificate.
 
 ## Dataset and ownership
 
@@ -65,7 +65,11 @@ mini_lakehouse/silver/trips (Delta, 75 rows, one per trip_id; keeps _source_file
 
 dbt repeats the same rules: `stg_*` → `int_trip_candidates` → `silver_trips` (incremental, 3-day look-back on `_ingested_at`) → `mart_city_daily`. Evidence: [Lab 03 notes](day02/LAB03_NOTES.md). Each Silver row still carries the source file and hash of the receipt it was chosen from.
 
-**Pending:** correction history (Day 3), Kafka topic/partition/offset to raw Delta (Day 4), and the Gold/serving release (Day 5).
+### Day 3 correction history (executed)
+
+`correction.csv` (SYN_T0001, fare 23.00) is landed as `source_revision = 2` and merged by revision into `mini_lakehouse/silver/trips`. Silver history is `WRITE v0 → MERGE v1 (late trips) → MERGE v2 (correction) → MERGE v3 (replay, no value change) → MERGE v4 (stale rev-1 redelivery, ignored)`. The original value is still readable with `versionAsOf 1`, so an auditor can see who changed what and when. Constraint, schema, compaction and DELETE/RESTORE experiments ran only on `sandbox/day03/` copies; trusted Silver was never edited by maintenance. Evidence: [Lab 04 notes](day03/LAB04_NOTES.md).
+
+**Pending:** Kafka topic/partition/offset to raw Delta (Day 4), and the Gold/serving release (Day 5).
 
 ### Intended access per layer (design decision)
 

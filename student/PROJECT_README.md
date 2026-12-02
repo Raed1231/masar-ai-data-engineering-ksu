@@ -2,7 +2,7 @@
 
 **Author:** Raed Alokaili
 
-> **Progress:** Day 1 (Architecture and Bronze) and Day 2 (ELT, Silver and dbt) are complete. Days 3–5 are not run yet; their rows below are marked *pending* and will be filled from my own runs.
+> **Progress:** Days 1–3 (Bronze; Silver and dbt; Delta corrections) are complete. Days 4–5 are not run yet; their rows below are marked *pending* and will be filled from my own runs.
 
 ## Course credit
 
@@ -46,7 +46,7 @@ My architecture and cost decisions are recorded in [DECISIONS.md](DECISIONS.md),
 1. Open a day's notebook in Colab, with the runtime version set to **2026.07 (Python 3.12)** and CPU:
    - [Day 1](../day01/STUDENT.ipynb) (executed, with my outputs)
    - [Day 2](../day02/STUDENT.ipynb) (executed, with my outputs)
-   - [Day 3](../day03/STUDENT.ipynb)
+   - [Day 3](../day03/STUDENT.ipynb) (executed, with my outputs)
    - [Day 4](../day04/STUDENT.ipynb)
    - [Day 5](../day05/STUDENT.ipynb)
 2. In the first cell, set `PROJECT_REPOSITORY = "Raed1231/masar-ai-data-engineering-ksu"` and run the cells in order. Setup checks the pins and installs Java 17.
@@ -61,7 +61,7 @@ Course code version: upstream commit `e5d3d69`. Environment record: Python 3.12.
 |---|---|---|
 | Bronze | 144 trip receipts, 72 unique trips, 6 drivers, 216 GPS events; trips Delta v0 → v1 after the replay; all 7 Bronze checks true. CSV vs. Delta v0 scan on 72 equal rows: median 0.41 s vs. 2.06 s (fare total 1794.60 in both). | [Lab 01 notes](day01/LAB01_NOTES.md), [Lab 02 notes](day01/LAB02_NOTES.md), [day01 results](results/day01/) |
 | Silver and dbt | 75 Silver trips, SAR 1,875.60 (72 base + 3 late; the replay added 0 trips); final Bronze 150 receipts; five scenarios matched the oracle; dbt `PASSED_DBT_NATIVE` with phase rows 72, 72, 75, 75 and 0 warnings. | [Lab 03 notes](day02/LAB03_NOTES.md), [day02 results](results/day02/) |
-| Delta correction | *Pending (Day 3)* | — |
+| Delta correction | SYN_T0001 corrected SAR 18.00 → 23.00 at revision 2; Silver stays 75 trips, SAR 1,880.60; replay and stale redelivery left the business digest unchanged; same-revision conflict and a negative-fare batch were rejected atomically; schema evolution, compaction, DELETE/RESTORE and VACUUM dry run ran on sandbox copies only. | [Lab 04 notes](day03/LAB04_NOTES.md), [day03 results](results/day03/) |
 | Streaming and quality | *Pending (Day 4)* | — |
 | AI/BI and final release | *Pending (Day 5)* | — |
 
@@ -69,7 +69,7 @@ Course code version: upstream commit `e5d3d69`. Environment record: Python 3.12.
 
 - [Day 1 reflection](day01/REFLECTION.md)
 - [Day 2 reflection](day02/REFLECTION.md)
-- Day 3 reflection: `day03/REFLECTION.md` (pending)
+- [Day 3 reflection](day03/REFLECTION.md)
 - Day 4 reflection: `day04/REFLECTION.md` (pending)
 - Day 5 reflection: `day05/REFLECTION.md` (pending)
 
@@ -79,7 +79,7 @@ Full governance note: [GOVERNANCE.md](GOVERNANCE.md) (dataset and ownership, lin
 
 - **Data:** the fixed synthetic dataset MASAR_SMALL_V1 (all IDs start with `SYN_`, and GPS rows carry `synthetic: true`). It contains no real personal data. The source files are kept unchanged and verified by SHA-256 against the manifest on every run.
 - **Lineage:** every Bronze row records its source file, source hash, batch ID and ingestion time.
-- **Executed controls so far:** manifest and file hash verification, the duplicate-batch guard, append-only Bronze writes, the Bronze verification checks, typed staging validation, conflict detection before deduplication, key-unique Silver merges, and the dbt pre-merge tests. Ownership, access and retention policies are design decisions to be documented on Day 4.
+- **Executed controls so far:** manifest and file hash verification, the duplicate-batch guard, append-only Bronze writes, the Bronze verification checks, typed staging validation, conflict detection before deduplication, key-unique Silver merges, the dbt pre-merge tests, the revision-aware correction policy, Delta CHECK constraints on a sandbox copy, and schema enforcement. Ownership, access and retention policies are design decisions to be documented on Day 4.
 - **Limits:** this is a small local Spark run on Colab, not production scale. The cost figures are hypothetical teaching units, not provider prices. The scan timings come from a tiny file and do not establish a general speed ranking. No trained-model accuracy is claimed.
 
 ## Final version
