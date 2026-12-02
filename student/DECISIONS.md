@@ -85,3 +85,22 @@ Approved corrections **replace** values by `source_revision`, applied with a sin
 - VACUUM ran as a 168-hour **dry run** only. Real file deletion would limit how far back time travel can go, so retention must be agreed before running it for real.
 - Schema changes need an explicit per-write approval (`mergeSchema`), which adds friction but prevents silent contract drift.
 
+## D5 · Event identity by `event_id`, and fail-whole-candidate quality promotion (Day 4)
+
+### Decision
+
+1. **Streaming:** keep every Kafka record (topic, partition, offset) in raw Delta for audit, and count business events by `event_id`. Keep one checkpoint per experiment so a restart resumes exactly where it stopped.
+2. **Quality:** if any row in a candidate fails the policy or GX, reject the **whole** candidate, quarantine the failing rows with reason codes, and approve only a **newly built and revalidated** candidate.
+
+**Alternatives considered:** counting Kafka messages as events (it would report 219 instead of 217); deleting a checkpoint on restart (it would re-read everything); promoting the 75 good rows straight out of the failed batch (it skips the second validation and weakens the audit trail).
+
+### Reason and evidence
+
+- **LO5:** phases gave 216/216, 216/216, 218/216 and 219/217 (records/events). The same query ID resumed with new run IDs, and producer and consumer offsets reconciled at 219.
+- **LO6:** the mixed candidate failed (GX `success = false`) with 7 distinct reasons. The rechecked 75-row candidate passed GX and matched trusted Silver exactly.
+
+### Consequences
+
+- Dedup is a batch step after the stream; a continuous production stream would need stateful dedup with a watermark.
+- Quarantine tables grow and must be retained and reviewed; they hold raw values, so access should be limited to the steward.
+- The broker is unauthenticated and loopback-only by design. Exposing it beyond the runtime would require authentication and TLS first.

@@ -4,7 +4,7 @@
 
 [Course home](https://github.com/almiyead-rgb/masar-ai-data-engineering-ksu)
 
-> **Status:** Day 1–3 sections are completed from my own Colab run on 2026-11-30. Streaming, quality-gate and quarantine evidence (Day 4) and the final serving lineage (Day 5) are marked *pending* and will be added from those runs. This note is not legal advice or a compliance certificate.
+> **Status:** Day 1–4 sections are completed from my own Colab run on 2026-11-30. Streaming, quality-gate and quarantine evidence (Day 4) and the final serving lineage (Day 5) are marked *pending* and will be added from those runs. This note is not legal advice or a compliance certificate.
 
 ## Dataset and ownership
 
@@ -69,7 +69,28 @@ dbt repeats the same rules: `stg_*` → `int_trip_candidates` → `silver_trips`
 
 `correction.csv` (SYN_T0001, fare 23.00) is landed as `source_revision = 2` and merged by revision into `mini_lakehouse/silver/trips`. Silver history is `WRITE v0 → MERGE v1 (late trips) → MERGE v2 (correction) → MERGE v3 (replay, no value change) → MERGE v4 (stale rev-1 redelivery, ignored)`. The original value is still readable with `versionAsOf 1`, so an auditor can see who changed what and when. Constraint, schema, compaction and DELETE/RESTORE experiments ran only on `sandbox/day03/` copies; trusted Silver was never edited by maintenance. Evidence: [Lab 04 notes](day03/LAB04_NOTES.md).
 
-**Pending:** Kafka topic/partition/offset to raw Delta (Day 4), and the Gold/serving release (Day 5).
+### Day 4 lineage (executed)
+
+```
+gps.ndjson / gps_replay.ndjson / gps_late.ndjson  (file + SHA-256)
+   │  producer acknowledgments (topic, partition, offset)
+   ▼
+Kafka topic masar-day04-a8857447… (local broker, loopback only)
+   │  Spark Structured Streaming, one checkpoint for all four phases
+   ▼
+raw Delta table (219 transport records, raw_json kept verbatim)
+   │  parse + dropDuplicates(event_id)
+   ▼
+mini_lakehouse/silver/gps_events_day04/<run_id>  (217 events, all linked to trusted trips)
+
+trusted Silver (75, Day 3) + quality_cases.csv (7) ─► candidate (82) ─► policy + GX ─► REJECTED
+        ├─► quarantine/day04/<run_id> (7 rows, reason codes, raw JSON, rule version)
+        └─► new candidate (75) ─► policy + GX ─► PASSED ─► silver/validated_day04/<run_id>
+```
+
+Evidence: [Lab 05 notes](day04/LAB05_NOTES.md), [Lab 06 notes](day04/LAB06_NOTES.md). Producer offsets and consumed offsets reconciled exactly (219 = 219).
+
+**Pending:** the Gold/serving release (Day 5).
 
 ### Intended access per layer (design decision)
 
@@ -91,12 +112,14 @@ Raw identifiers stay in Bronze and Silver. BI outputs should expose aggregates, 
 - **Source checks** ([source_inspection.json](results/day01/day01_bronze_laqjyhld/reports/source_inspection.json)): 0 duplicate keys, 0 missing fields, 0 trips without a driver, 0 events without a trip, 0 invalid coordinates in the base delivery.
 - **Bronze checks:** all 7 `verify_bronze` checks were true (expected totals, two trip deliveries, business trip count unchanged, initial snapshot retained, string-typed CSV columns, hashes preserved, real Delta files present).
 - **Observed risk:** every trip was delivered twice (144 receipts vs. 72 trips). Silver must deduplicate on `trip_id` with an explicit rule.
-- **Pending (Day 4):** the Great Expectations quality gate, quarantine of the failed candidate, and revalidation evidence.
+- **Day 4 quality gate (executed):** the 82-row mixed candidate failed both the policy and GX and was **not promoted**. 7 rows were quarantined, one reason each: `MISSING_TRIP_ID`, `INVALID_FARE`, `UNKNOWN_DRIVER`, `INVALID_TIMESTAMP`, `INVALID_DURATION`, `INVALID_DISTANCE`, `INVALID_CITY`. A new 75-row candidate passed both checks and was approved with business contents identical to trusted Silver. Rejected-row rate 7 / 82 = 8.54 %. Freshness (scenario clock) and city distribution both PASS. GX Data Docs exist for all three validations.
+- **Who decides what (Day 4 example):** the data owner approves the policy (`MASAR_QUALITY_V1`) and who may read quarantine. The steward explains each reason code and reviews any rule change. The operator investigates a failed run (for example the Drive mount timeout on this run) and keeps the failed evidence. The consumer uses only the approved `validated_day04` snapshot, never the failed candidate or the quarantine table.
 
 ### Retention and erasure (training procedure)
 
 - **Keep:** learning evidence (notebooks, notes, small reports in this repository) and every daily handoff archive in Google Drive (`MyDrive/Masar_Project/dayNN_handoff.zip`) through submission and the organizer's review. Day 1 handoff SHA-256: `5997b92c3948ac750d6dcb8803063fbe00a86ebe8136db2193e4aa3369e39239`.
 - **Bronze history is retained on purpose:** both trip deliveries stay so that arrivals can be explained. I do not delete Delta versions or logs to hide a failure.
-- **Not in Git:** Delta data files, `_delta_log`, raw broker storage, credentials and local GX folders. Only small readable reports are committed.
+- **Not in Git:** Delta data files, `_delta_log`, raw broker storage, Kafka runtime logs (`outputs/_kafka_runtime/`), credentials and local GX folders. Only small readable reports are committed.
 - **Erasure after the course:** delete the Drive folder `Masar_Project` and the Colab runtime. Repository evidence holds only synthetic values.
-- **Limits:** Delta version retention, Kafka log retention (Day 4) and Drive storage are different mechanisms, and none of them is an organizational or statutory retention period. Before applying this design to real data, consult the organization's privacy, access and retention rules and the official SDAIA references listed in [day04/SOURCES.md](../day04/SOURCES.md).
+- **Kafka retention:** the broker's 168-hour log retention is an exercise setting, not an organizational policy. The broker data volume is **not** in the handoff; only Delta tables, reports, GX files and Spark checkpoints are. Quarantine is retained as evidence through review and never deleted to hide a failure.
+- **Limits:** Delta version retention, Kafka log retention and Drive storage are different mechanisms, and none of them is an organizational or statutory retention period. Before applying this design to real data, consult the organization's privacy, access and retention rules and the official SDAIA references listed in [day04/SOURCES.md](../day04/SOURCES.md).
