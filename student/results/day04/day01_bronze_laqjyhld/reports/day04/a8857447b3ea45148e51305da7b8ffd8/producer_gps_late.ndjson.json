@@ -1,0 +1,15 @@
+{
+  "acknowledgments": [
+    {
+      "offset": 110,
+      "partition": 0,
+      "topic": "masar-day04-a8857447b3ea45148e51305da7b8ffd8"
+    }
+  ],
+  "file": "gps_late.ndjson",
+  "file_sha256": "511de48578a8caf7ce5613c150ca052a069bbadd1e4ea444cc6cc5136ffa1d91",
+  "kafka_executed": true,
+  "sent_confirmed": 1,
+  "status": "ACKNOWLEDGED",
+  "topic": "masar-day04-a8857447b3ea45148e51305da7b8ffd8"
+}
