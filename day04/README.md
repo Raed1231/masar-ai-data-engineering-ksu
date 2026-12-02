@@ -4,7 +4,7 @@ Receive events and stop defective data before serving it.
 
 **Outcomes:** LO5, LO6, LO8 · **20 slides** · **Guided Python lab**
 
-[Open in Colab](https://colab.research.google.com/github/almiyead-rgb/masar-ai-data-engineering-ksu/blob/main/day04/STUDENT.ipynb) · [Slides](../slides/day04.md) · [Concepts](CONCEPTS.md) · [Glossary](GLOSSARY.md)
+[Open in Colab](https://colab.research.google.com/github/Raed1231/masar-ai-data-engineering-ksu/blob/main/day04/STUDENT.ipynb) · [Slides](../slides/day04.md) · [Concepts](CONCEPTS.md) · [Glossary](GLOSSARY.md)
 
 ## Before you begin
 
