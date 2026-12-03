@@ -89,7 +89,8 @@ def grouped_bars(t, groups, series, title, subtitle, xmax, step):
         for i, ((_, key), v) in enumerate(zip(series, values)):
             by = y + i * (bh + gap)
             body.append(hbar(left, by, sx(v), bh, t[key]))
-            body.append(text(sx(v) + 6, by + bh - 3, v, t, 11, 600, "ink", "start", ' font-variant-numeric="tabular-nums"'))
+            shown = f"{v:,.2f}" if isinstance(v, float) else v
+            body.append(text(sx(v) + 6, by + bh - 3, shown, t, 11, 600, "ink", "start", ' font-variant-numeric="tabular-nums"'))
         y += gh + ggap
     return frame(w, h, t, title, subtitle, "".join(body))
 
@@ -189,8 +190,8 @@ def main():
             212, 222, 2),
         "fare_by_zone": lambda t: grouped_bars(
             t,
-            [(f'{z["zone_key"]} · {z["trip_count"]} trips', [round(float(z["total_fare_sar"]))]) for z in serving["bi_summary"]],
-            [("Total fare (SAR, rounded)", "s1")],
+            [(f'{z["zone_key"]} · {z["trip_count"]} trips', [float(z["total_fare_sar"])]) for z in serving["bi_summary"]],
+            [("Total fare (SAR)", "s1")],
             f'Day 5 · BI fare by zone (total SAR {sum(float(z["total_fare_sar"]) for z in serving["bi_summary"]):,.2f})',
             "Spark SQL over the pinned bi.fact_trips release; reconciles to 75 trips",
             800, 100),
