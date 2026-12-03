@@ -96,9 +96,9 @@ def grouped_bars(t, groups, series, title, subtitle, xmax, step):
 
 def line_chart(t, xlabels, series, title, subtitle, ymin, ymax, step):
     """Two-series step line with markers; series = [(name, key, values)]."""
-    w, h, left, right, top, bottom = 720, 300, 56, 120, 92, 54
+    w, h, left, right, top, bottom, pad = 720, 300, 56, 130, 92, 54, 34
     n = len(xlabels)
-    sx = lambda i: left + (w - left - right) * (i / (n - 1))
+    sx = lambda i: left + pad + (w - left - right - 2 * pad) * (i / (n - 1))
     sy = lambda v: top + (h - top - bottom) * (1 - (v - ymin) / (ymax - ymin))
     body = [legend(20, 74, [(name, key) for name, key, _ in series], t)]
     for v in range(ymin, ymax + 1, step):
@@ -107,16 +107,28 @@ def line_chart(t, xlabels, series, title, subtitle, ymin, ymax, step):
     for i, lab in enumerate(xlabels):
         for k, part in enumerate(lab.split("\n")):
             body.append(text(sx(i), h - bottom + 18 + k * 14, part, t, 11, 400, "ink2", "middle"))
-    for name, key, values in series:
+    first, second = series[0][2], series[1][2]
+    # Draw the second series underneath so the first stays visible where they coincide.
+    for name, key, values in reversed(series):
         pts = " ".join(f"{sx(i):.1f},{sy(v):.1f}" for i, v in enumerate(values))
         body.append(f'<polyline points="{pts}" fill="none" stroke="{t[key]}" stroke-width="2" stroke-linejoin="round"/>')
         for i, v in enumerate(values):
             body.append(f'<circle cx="{sx(i):.1f}" cy="{sy(v):.1f}" r="4.5" fill="{t[key]}" stroke="{t["surface"]}" stroke-width="2"/>')
-            changed = i == 0 or v != values[i - 1]
-            if changed:
-                dy = -10 if key == "s1" else 18
-                body.append(text(sx(i), sy(v) + dy, v, t, 11, 600, "ink", "middle", ' font-variant-numeric="tabular-nums"'))
-        body.append(text(sx(n - 1) + 12, sy(values[-1]) + 4, name, t, 12, 600, "ink"))
+    for idx, (name, key, values) in enumerate(series):
+        for i, v in enumerate(values):
+            if i and v == values[i - 1]:
+                continue  # label only where the value changes
+            same = first[i] == second[i]
+            if same and idx == 1:
+                continue  # one combined label is drawn for the first series
+            label = f"{v} (both)" if same else v
+            below = idx == 1 and sy(v) + 18 < h - bottom - 2
+            body.append(text(sx(i), sy(v) + (18 if below else -10), label, t, 11, 600, "ink", "middle",
+                             ' font-variant-numeric="tabular-nums"'))
+    end_gap = abs(sy(first[-1]) - sy(second[-1]))
+    for idx, (name, key, values) in enumerate(series):
+        nudge = 0 if end_gap >= 16 else (-7 if idx == 0 else 7)
+        body.append(text(sx(n - 1) + 12, sy(values[-1]) + 4 + nudge, name, t, 12, 600, "ink"))
     return frame(w, h, t, title, subtitle, "".join(body))
 
 
