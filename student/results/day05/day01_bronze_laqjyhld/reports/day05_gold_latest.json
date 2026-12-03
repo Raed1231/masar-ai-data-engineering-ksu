@@ -1,0 +1,5 @@
+{
+  "manifest": "mini_lakehouse/serving_releases/cc2f6428734346248755ca07a33cb105/release.json",
+  "manifest_sha256": "fbf760107095a62d5b7180c43f0781ae227ec2259cf622c602d34ce99c00520e",
+  "run_id": "cc2f6428734346248755ca07a33cb105"
+}

@@ -5,7 +5,7 @@
 
 Build one Mini-Lakehouse across five evenings. You will keep raw data, produce trusted trip records, apply corrections, ingest events, reject defective data and serve AI/BI consumers. Run every lab in **Google Colab** and save your work to **your own GitHub repository each day**.
 
-> **My project write-up (Raed Alokaili, Rayan Aloraydi):** [student/PROJECT_README.md](student/PROJECT_README.md) · Status: Day 1 complete ([reflection](student/day01/REFLECTION.md), [notebook](day01/STUDENT.ipynb)) · Day 2 complete ([reflection](student/day02/REFLECTION.md), [notebook](day02/STUDENT.ipynb)) · Day 3 complete ([reflection](student/day03/REFLECTION.md), [notebook](day03/STUDENT.ipynb)) · Day 4 complete ([reflection](student/day04/REFLECTION.md), [notebook](day04/STUDENT.ipynb))
+> **My project write-up (Raed Alokaili, Rayan Aloraydi):** [student/PROJECT_README.md](student/PROJECT_README.md) · Status: Day 1 complete ([reflection](student/day01/REFLECTION.md), [notebook](day01/STUDENT.ipynb)) · Day 2 complete ([reflection](student/day02/REFLECTION.md), [notebook](day02/STUDENT.ipynb)) · Day 3 complete ([reflection](student/day03/REFLECTION.md), [notebook](day03/STUDENT.ipynb)) · Day 4 complete ([reflection](student/day04/REFLECTION.md), [notebook](day04/STUDENT.ipynb)) · Day 5 complete ([reflection](student/day05/REFLECTION.md), [notebook](day05/STUDENT.ipynb))
 
 [Open the learning portal](https://almiyead-rgb.github.io/masar-ai-data-engineering-ksu/) · [Start here](docs/START_HERE.md) · [Project brief](project/README.md) · [Compare results](docs/EXPECTED_OUTPUTS.md) · [Submit your project](project/SUBMISSION.md)
 
