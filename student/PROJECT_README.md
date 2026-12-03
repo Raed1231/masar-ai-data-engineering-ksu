@@ -23,24 +23,51 @@ Masar is a synthetic ride-hailing operator in Riyadh, Jeddah and Dammam. Its tri
 
 If a report simply counts what arrived, trips and revenue are wrong. This project produces one trusted answer of **75 trips and SAR 1,880.60**, and serves it through BI tables and time-safe AI features.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/arrivals_vs_records_dark.svg">
+  <img src="images/arrivals_vs_records_light.svg" width="720" alt="Grouped bar chart. Day 1 Bronze trip files: 144 rows arrived, 72 trusted trips. Day 2 Bronze after late trips: 150 rows, 75 trips. Day 4 Kafka GPS messages: 219 records, 217 distinct events. Day 4 quality candidate: 82 rows, 75 approved.">
+</picture>
+
 ## Architecture
 
-```
- Source files (trips.csv, drivers.csv, gps*.ndjson, late_trips.csv, correction.csv)
-   │  SHA-256 verified against manifest.json on every run
-   ▼
- BRONZE  Delta, append-only receipts (+ _source_file, _source_sha256, _batch_id, _ingested_at)   Day 1
-   │  ELT: typed staging → conflict check → one row per trip_id   (Spark and dbt apply the same rules)
-   ▼
- SILVER  Delta, 75 trips; revision-aware MERGE for corrections; time travel for audit          Days 2–3
-   │                     ▲
-   │   Kafka topic ─► Structured Streaming (checkpoint) ─► raw Delta ─► 217 unique events      Day 4
-   │   Quality gate: policy + Great Expectations ─► quarantine (7) / revalidated candidate (75)  Day 4
-   ▼
- GOLD / SERVING  8 Delta products in a versioned release (manifest + content hashes)          Day 5
-   ├─ BI:  dim_zone, dim_driver, dim_date, fact_trips   (75 trips, SAR 1,880.60)
-   ├─ Gold: zone_hourly_demand, driver_daily
-   └─ AI:  zone_hourly_features (cutoff-safe), zone_hourly_labels (UNOBSERVED, not zero)
+```mermaid
+flowchart TB
+    SRC["Source files<br/>trips · drivers · GPS · late trips · correction<br/><i>SHA-256 verified against manifest.json</i>"]
+    KAFKA["Kafka 4.0.2 topic<br/><i>local broker, loopback only</i>"]
+
+    subgraph D1["Day 1 · Bronze"]
+        BRONZE[("Bronze Delta<br/>append-only receipts<br/>+ file · hash · batch · ingest time")]
+    end
+    subgraph D23["Days 2–3 · Silver"]
+        STAGE["Typed staging<br/>conflict check"]
+        SILVER[("Silver Delta<br/>1 row per trip_id · 75 trips<br/>revision-aware MERGE")]
+        DBT["dbt models + 13 tests<br/><i>same rules as Spark</i>"]
+    end
+    subgraph D4["Day 4 · Streaming and quality"]
+        STREAM["Structured Streaming<br/>one checkpoint"]
+        EVENTS[("217 unique GPS events")]
+        GATE{"Policy + Great<br/>Expectations gate"}
+        QUAR[("Quarantine · 7 rows")]
+        APPROVED[("Approved · 75 trips")]
+    end
+    subgraph D5["Day 5 · Serving release"]
+        REL["Versioned release<br/>manifest + content hashes"]
+        BI["BI: dims + fact_trips<br/>75 trips · SAR 1,880.60"]
+        GOLD["Gold: zone_hourly_demand<br/>driver_daily"]
+        AI["AI: cutoff-safe features<br/>labels UNOBSERVED"]
+    end
+
+    SRC --> BRONZE --> STAGE --> SILVER
+    STAGE -.-> DBT
+    KAFKA --> STREAM --> EVENTS
+    SILVER --> GATE
+    GATE -- fail --> QUAR
+    GATE -- revalidated --> APPROVED
+    APPROVED --> REL
+    EVENTS --> REL
+    REL --> BI
+    REL --> GOLD
+    REL --> AI
 ```
 
 - **Compute:** PySpark 3.5.8 (`local[2]`) inside a Google Colab CPU runtime. It starts for each lab and stops afterwards, so compute is separate from storage. Under my cost model, scheduled compute costs 185 TU against 1,460 TU always-on ([DECISIONS.md](DECISIONS.md) D2).
@@ -80,6 +107,43 @@ Run the days **in order**; each day restores the previous day's state.
 | Delta correction | SYN_T0001 corrected SAR 18.00 → 23.00 at revision 2; Silver stays 75 trips, SAR 1,880.60; replay and stale redelivery left the business digest unchanged; same-revision conflict and a negative-fare batch were rejected atomically; schema evolution, compaction, DELETE/RESTORE and VACUUM dry run ran on sandbox copies only. | [Lab 04 notes](day03/LAB04_NOTES.md), [day03 results](results/day03/) |
 | Streaming and quality | Kafka → Delta: 219 message records, 217 distinct events (2 replays ignored, 1 late event kept); the restart reused the checkpoint with no loss or re-read. Quality: 82-row candidate rejected by policy and GX; 7 quarantined with reasons; new 75-row candidate approved (SAR 1,880.60). | [Lab 05 notes](day04/LAB05_NOTES.md), [Lab 06 notes](day04/LAB06_NOTES.md), [day04 results](results/day04/) |
 | AI/BI and final release | 8 products / 8 CSV exports in release `cc2f6428…`; BI reconciles to 75 trips, SAR 1,880.60 (25 per zone); 217 GPS events counted per trip before the join; 3 AI feature rows (cutoff 2026-06-04T03:05Z, `completed_trips_24h` = 8, 8, 8) and 3 labels left `UNOBSERVED` (null, not zero); an injected build failure left the previous release intact and the rebuild was content-identical; all 16 serving checks and 4 recovery checks true. | [Lab 07 notes](day05/LAB07_NOTES.md), [Lab 08 notes](day05/LAB08_NOTES.md), [day05 results](results/day05/) |
+
+### Results in pictures
+
+Every chart below is drawn from my own committed run reports by [images/make_charts.py](images/make_charts.py) (run `python student/images/make_charts.py` from the repository root to rebuild them).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/silver_scenarios_dark.svg">
+  <img src="images/silver_scenarios_light.svg" width="720" alt="Line chart of the five Day 2 delivery scenarios. Bronze receipts: 144, 144, 147, 147, 150. Silver trips: 72, 72, 75, 75, 75.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/kafka_phases_dark.svg">
+  <img src="images/kafka_phases_light.svg" width="720" alt="Line chart of the four Day 4 Kafka phases. Kafka records: 216, 216, 218, 219. Distinct events: 216, 216, 216, 217.">
+</picture>
+
+The quality gate on Day 4 never promotes part of a failed batch:
+
+```mermaid
+flowchart LR
+    T[("Trusted Silver<br/>75 rows")] --> C["Candidate<br/>82 rows"]
+    B["quality_cases.csv<br/>7 defective rows"] --> C
+    C --> G{"Policy +<br/>Great Expectations"}
+    G -- "FAIL: whole candidate rejected" --> Q[("Quarantine<br/>7 rows + reason codes")]
+    G -- "accepted rows only" --> N["NEW candidate<br/>75 rows"]
+    N --> G2{"Revalidate<br/>Policy + GX"}
+    G2 -- PASS --> A[("Approved<br/>75 rows · SAR 1,880.60")]
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/fare_by_zone_dark.svg">
+  <img src="images/fare_by_zone_light.svg" width="720" alt="Bar chart of Day 5 BI fare by zone. Z_DAMMAM 25 trips SAR 670.40, Z_JEDDAH 25 trips SAR 625.20, Z_RIYADH 25 trips SAR 585.00; total SAR 1,880.60.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/scan_timings_dark.svg">
+  <img src="images/scan_timings_light.svg" width="720" alt="Dot plot of Day 1 scan times on the same 72 trips. CSV samples 0.37, 0.52, 0.45, 0.18 seconds, median 0.41. Delta version 0 samples 1.84, 3.06, 2.28, 1.50 seconds, median 2.06.">
+</picture>
 
 ## Five daily reflections
 
