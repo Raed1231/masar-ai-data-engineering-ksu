@@ -2,58 +2,74 @@
 
 **Author:** Raed Alokaili
 
-> **Progress:** Days 1–4 (Bronze; Silver and dbt; Delta corrections; streaming and quality) are complete. Day 5 is not run yet; their rows below are marked *pending* and will be filled from my own runs.
+> **Status:** all five days are complete and executed in my own Colab runs (2026-11-30 to 2026-12-03). Every stage matched the course's expected results.
 
 ## Course credit
 
-Developed as part of **Modern Data Engineering for AI Systems (SDA-DSC-214)**, using course materials by **Meaad Al-Marri**. [SDAIA Academy](https://github.com/SDAIAAcademy). #SDAIAAcademy
+Developed as part of **Modern Data Engineering for AI Systems (SDA-DSC-214)**, using course materials by **Meaad Al-Marri**. SDAIA Academy: https://github.com/SDAIAAcademy. #SDAIAAcademy
 
-Based on [the course repository](https://github.com/almiyead-rgb/masar-ai-data-engineering-ksu) and [the original Masar materials](https://github.com/almiyead-rgb/masar-modern-data-engineering).
+Based on [the course repository](https://github.com/almiyead-rgb/masar-ai-data-engineering-ksu) and [the original Masar materials](https://github.com/almiyead-rgb/masar-modern-data-engineering). My own work is:
+- running and evidencing every lab
+- the small code and decision tasks in each notebook
+- all lab notes, reflections, decisions, benchmarks and governance in this `student/` folder
 
 ## Business problem
 
-Masar is a (synthetic) ride-hailing operator in Saudi cities. Trip, driver and GPS feeds arrive as files and events, and the same file can be **delivered more than once**. Trips can also **arrive late**, and fares can be **corrected** after the fact. If reports simply count what arrived, they disagree with each other.
+Masar is a synthetic ride-hailing operator in Riyadh, Jeddah and Dammam. Its trip, driver and GPS feeds arrive as files and Kafka events, and the reports built from them disagree for three reasons:
 
-My Day 1 run shows the first problem concretely: Bronze holds **144 trip receipts but only 72 real trips**. A report that counted rows would double both trips and revenue.
+1. **Repeated deliveries.** The same trip file arrived twice: Bronze held 144 receipts for 72 real trips. GPS messages were replayed: 219 Kafka records for 217 real events.
+2. **Late arrivals.** Three trips arrived after the first load and had to be added exactly once (72 → 75).
+3. **Corrections.** An approved fare correction changed SYN_T0001 from SAR 18.00 to 23.00. Replaying it must not add another SAR 5.
 
-The project supplies:
-- a trustworthy, auditable raw history (Bronze)
-- one validated row per trip (Silver)
-- business aggregates and AI/BI-ready data products (Gold)
+If a report simply counts what arrived, trips and revenue are wrong. This project produces one trusted answer of **75 trips and SAR 1,880.60**, and serves it through BI tables and time-safe AI features.
 
 ## Architecture
 
 ```
-Source files (trips.csv, drivers.csv, gps.ndjson)
-   │  hash-verified against manifest.json
+ Source files (trips.csv, drivers.csv, gps*.ndjson, late_trips.csv, correction.csv)
+   │  SHA-256 verified against manifest.json on every run
    ▼
-Bronze  (Delta, append-only receipts + _source_file/_source_sha256/_batch_id/_ingested_at)
+ BRONZE  Delta, append-only receipts (+ _source_file, _source_sha256, _batch_id, _ingested_at)   Day 1
+   │  ELT: typed staging → conflict check → one row per trip_id   (Spark and dbt apply the same rules)
    ▼
-Silver  (Delta via dbt: typed, deduplicated, one row per trip_id)      ← Day 2
+ SILVER  Delta, 75 trips; revision-aware MERGE for corrections; time travel for audit          Days 2–3
+   │                     ▲
+   │   Kafka topic ─► Structured Streaming (checkpoint) ─► raw Delta ─► 217 unique events      Day 4
+   │   Quality gate: policy + Great Expectations ─► quarantine (7) / revalidated candidate (75)  Day 4
    ▼
-Gold    (city/zone/driver aggregates, AI features, BI star schema)    ← Day 5
+ GOLD / SERVING  8 Delta products in a versioned release (manifest + content hashes)          Day 5
+   ├─ BI:  dim_zone, dim_driver, dim_date, fact_trips   (75 trips, SAR 1,880.60)
+   ├─ Gold: zone_hourly_demand, driver_daily
+   └─ AI:  zone_hourly_features (cutoff-safe), zone_hourly_labels (UNOBSERVED, not zero)
 ```
 
-- **Spark (PySpark 3.5.8)** is the compute engine. It runs `local[2]` inside a Google Colab CPU runtime and stops between labs, so compute is separate from storage.
-- **Delta Lake 3.3.3** provides table storage with ACID commits, history and time travel. Bronze trips: version 0 = 72 rows, version 1 = 144 rows after the replay.
-- **dbt** builds the Silver and mart models (Day 2). **Kafka** carries the streaming GPS events (Day 4). **Great Expectations** runs the quality gates (Day 4).
-- **Recovery copy:** each day's full state (Delta files and logs, reports, pointers) is saved as `dayNN_handoff.zip` in Google Drive, `MyDrive/Masar_Project`. Small readable evidence goes to this repository.
+- **Compute:** PySpark 3.5.8 (`local[2]`) inside a Google Colab CPU runtime. It starts for each lab and stops afterwards, so compute is separate from storage. Under my cost model, scheduled compute costs 185 TU against 1,460 TU always-on ([DECISIONS.md](DECISIONS.md) D2).
+- **Storage:** Delta Lake 3.3.3, which provides ACID commits, history, time travel, constraints, schema enforcement and MERGE.
+- **Transformation:** dbt 1.9 (Spark session adapter) runs the same Silver rules as Spark, with 13 pre-merge tests, freshness checks and generated docs.
+- **Events:** Kafka 4.0.2, a local broker on loopback only, read with Spark Structured Streaming.
+- **Quality:** Great Expectations 1.7 plus the course policy (`MASAR_QUALITY_V1`).
+- **Recovery copy:** each day's full state is saved as `dayNN_handoff.zip` in my Google Drive (`MyDrive/Masar_Project`). Small, readable evidence is in this repository under [results/](results/).
 
-My architecture and cost decisions are recorded in [DECISIONS.md](DECISIONS.md), and my benchmarks in [BENCHMARKS.md](BENCHMARKS.md).
+Decisions and trade-offs: [DECISIONS.md](DECISIONS.md) (D1–D6). Benchmarks: [BENCHMARKS.md](BENCHMARKS.md). Governance: [GOVERNANCE.md](GOVERNANCE.md).
 
 ## How to run
 
-1. Open a day's notebook in Colab, with the runtime version set to **2026.07 (Python 3.12)** and CPU:
-   - [Day 1](../day01/STUDENT.ipynb) (executed, with my outputs)
-   - [Day 2](../day02/STUDENT.ipynb) (executed, with my outputs)
-   - [Day 3](../day03/STUDENT.ipynb) (executed, with my outputs)
-   - [Day 4](../day04/STUDENT.ipynb) (executed, with my outputs)
-   - [Day 5](../day05/STUDENT.ipynb)
-2. In the first cell, set `PROJECT_REPOSITORY = "Raed1231/masar-ai-data-engineering-ksu"` and run the cells in order. Setup checks the pins and installs Java 17.
-3. Mount Google Drive when asked. From Day 2 on, the notebook automatically restores the previous day's `dayNN_handoff.zip` from `MyDrive/Masar_Project` when the local project has no workspace. Never rerun an earlier day over a later day's state.
-4. Run the final save cell. It writes `dayNN_github.zip` (evidence for this repository) and `dayNN_handoff.zip` (full state, copied to Drive).
+Run the days **in order**; each day restores the previous day's state.
 
-Course code version: upstream commit `e5d3d69`. Environment record: Python 3.12.13, OpenJDK 17.0.19, PySpark 3.5.8, delta-spark 3.3.3, dbt-core 1.9.8, dbt-spark 1.9.1, great-expectations 1.7.0, pandas 2.2.3, kafka-python 2.2.15.
+1. Open the day's notebook in Colab. In Runtime → Change runtime type, set **CPU** and runtime version **2026.07 (Python 3.12)**. The newer default Python 3.13 is rejected by the setup check.
+   - [Day 1](../day01/STUDENT.ipynb)
+   - [Day 2](../day02/STUDENT.ipynb)
+   - [Day 3](../day03/STUDENT.ipynb)
+   - [Day 4](../day04/STUDENT.ipynb)
+   - [Day 5](../day05/STUDENT.ipynb)
+   
+   All five are executed, with my outputs.
+2. In the first cell set `PROJECT_REPOSITORY = "Raed1231/masar-ai-data-engineering-ksu"`, then run the cells top to bottom. Setup installs the pinned packages and Java 17.
+3. When asked, allow Google Drive. From Day 2 on, the notebook restores `day(N-1)_handoff.zip` from `MyDrive/Masar_Project` into a separate workspace. If the mount fails with `mount failed`, run the cell again; this happened to me on Days 4 and 5 and the retry worked. Never rerun an earlier day over a later day's state.
+4. Day 4 starts and stops a local Kafka broker inside the runtime; nothing is needed on your laptop.
+5. Run the final save cell. It writes `dayNN_github.zip` (small evidence for this repository) and `dayNN_handoff.zip` (full state, copied to Drive).
+
+**Environment record:** Python 3.12.13, OpenJDK 17.0.19, PySpark 3.5.8, delta-spark 3.3.3, dbt-core 1.9.8, dbt-spark 1.9.1, great-expectations 1.7.0, pandas 2.2.3, kafka-python 2.2.15, Kafka 4.0.2. Course code version: upstream commit `e5d3d69`. Dataset: MASAR_SMALL_V1, manifest SHA-256 `20a7e45bed2980b9394c10e8532da3b9f40f614366bb2df26a88610253e768e3`.
 
 ## My observed results
 
@@ -63,29 +79,47 @@ Course code version: upstream commit `e5d3d69`. Environment record: Python 3.12.
 | Silver and dbt | 75 Silver trips, SAR 1,875.60 (72 base + 3 late; the replay added 0 trips); final Bronze 150 receipts; five scenarios matched the oracle; dbt `PASSED_DBT_NATIVE` with phase rows 72, 72, 75, 75 and 0 warnings. | [Lab 03 notes](day02/LAB03_NOTES.md), [day02 results](results/day02/) |
 | Delta correction | SYN_T0001 corrected SAR 18.00 → 23.00 at revision 2; Silver stays 75 trips, SAR 1,880.60; replay and stale redelivery left the business digest unchanged; same-revision conflict and a negative-fare batch were rejected atomically; schema evolution, compaction, DELETE/RESTORE and VACUUM dry run ran on sandbox copies only. | [Lab 04 notes](day03/LAB04_NOTES.md), [day03 results](results/day03/) |
 | Streaming and quality | Kafka → Delta: 219 message records, 217 distinct events (2 replays ignored, 1 late event kept); the restart reused the checkpoint with no loss or re-read. Quality: 82-row candidate rejected by policy and GX; 7 quarantined with reasons; new 75-row candidate approved (SAR 1,880.60). | [Lab 05 notes](day04/LAB05_NOTES.md), [Lab 06 notes](day04/LAB06_NOTES.md), [day04 results](results/day04/) |
-| AI/BI and final release | *Pending (Day 5)* | — |
+| AI/BI and final release | 8 products / 8 CSV exports in release `cc2f6428…`; BI reconciles to 75 trips, SAR 1,880.60 (25 per zone); 217 GPS events counted per trip before the join; 3 AI feature rows (cutoff 2026-06-04T03:05Z, `completed_trips_24h` = 8, 8, 8) and 3 labels left `UNOBSERVED` (null, not zero); an injected build failure left the previous release intact and the rebuild was content-identical; all 16 serving checks and 4 recovery checks true. | [Lab 07 notes](day05/LAB07_NOTES.md), [Lab 08 notes](day05/LAB08_NOTES.md), [day05 results](results/day05/) |
 
 ## Five daily reflections
 
-- [Day 1 reflection](day01/REFLECTION.md)
-- [Day 2 reflection](day02/REFLECTION.md)
-- [Day 3 reflection](day03/REFLECTION.md)
-- [Day 4 reflection](day04/REFLECTION.md)
-- Day 5 reflection: `day05/REFLECTION.md` (pending)
+- [Day 1 reflection](day01/REFLECTION.md): 144 receipts vs. 72 trips, and why Bronze keeps both.
+- [Day 2 reflection](day02/REFLECTION.md): why replaying late data keeps Silver at 75.
+- [Day 3 reflection](day03/REFLECTION.md): why a replayed correction stays SAR 23, not SAR 28.
+- [Day 4 reflection](day04/REFLECTION.md): what must happen before 75 of 82 rows can be approved.
+- [Day 5 reflection](day05/REFLECTION.md): why 75 fact rows vs. 3 feature rows is not data loss.
 
 ## Governance and limitations
 
-Full governance note: [GOVERNANCE.md](GOVERNANCE.md) (dataset and ownership, lineage and access, quality and retention).
+Full governance note: [GOVERNANCE.md](GOVERNANCE.md). It covers dataset and ownership, lineage from source to serving, access per layer, quality, and retention.
 
-- **Data:** the fixed synthetic dataset MASAR_SMALL_V1 (all IDs start with `SYN_`, and GPS rows carry `synthetic: true`). It contains no real personal data. The source files are kept unchanged and verified by SHA-256 against the manifest on every run.
-- **Lineage:** every Bronze row records its source file, source hash, batch ID and ingestion time.
-- **Executed controls so far:** manifest and file hash verification, the duplicate-batch guard, append-only Bronze writes, the Bronze verification checks, typed staging validation, conflict detection before deduplication, key-unique Silver merges, the dbt pre-merge tests, the revision-aware correction policy, Delta CHECK constraints on a sandbox copy, schema enforcement, Kafka offset reconciliation, the GX quality gate with quarantine and revalidation, and a loopback-only broker. Ownership, access and retention are documented as design decisions in GOVERNANCE.md; user authentication, TLS and row-level permissions are **not** implemented.
-- **Limits:** this is a small local Spark run on Colab, not production scale. The cost figures are hypothetical teaching units, not provider prices. The scan timings come from a tiny file and do not establish a general speed ranking. No trained-model accuracy is claimed.
+- **Data:** the fixed synthetic dataset MASAR_SMALL_V1 (all IDs start with `SYN_`, and GPS rows carry `synthetic: true`). It contains no real personal data. The source files are unchanged and verified by SHA-256 on every run.
+- **Executed controls:**
+  - manifest and file hash checks
+  - append-only Bronze with a duplicate-batch guard
+  - typed staging, and conflict detection before deduplication
+  - key-unique Silver MERGE, and the revision-aware correction policy
+  - dbt pre-merge tests, Delta CHECK constraints and schema enforcement (on sandbox copies)
+  - Kafka offset reconciliation
+  - the GX quality gate with quarantine and revalidation
+  - versioned serving releases with content hashes
+  - feature availability checks, with no fabricated labels
+  - a loopback-only broker
+- **Not implemented:** user authentication, TLS, multi-user or row-level permissions, real VACUUM deletion. These are recorded as design decisions only.
+- **Limits:**
+  - This is a small single-machine Spark run in Colab, not production scale.
+  - Cost figures are hypothetical teaching units.
+  - The scan timings are from a tiny file and do not rank formats.
+  - Streaming dedup is a batch step after the stream.
+  - `zone_key` is a city proxy.
+  - No model was trained, so no accuracy is claimed.
+  - The Day 5 recovery ran in the same Spark session, not a fresh environment.
+- **Known environment issue:** the Colab Drive mount timed out once on Day 4 and once on Day 5 (`mount failed`). Re-running the cell fixed it with no effect on the data.
 
 ## Final version
 
 Repository URL: https://github.com/Raed1231/masar-ai-data-engineering-ksu
 
-Branch: main
+Branch: `main`
 
-Commit SHA: *to be recorded at final submission (Day 5).*
+Commit SHA: the full SHA of the final commit on `main` is sent in the private submission message, as the submission guide asks. A commit cannot contain its own SHA.

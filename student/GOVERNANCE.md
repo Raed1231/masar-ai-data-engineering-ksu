@@ -4,7 +4,7 @@
 
 [Course home](https://github.com/almiyead-rgb/masar-ai-data-engineering-ksu)
 
-> **Status:** Day 1–4 sections are completed from my own Colab run on 2026-11-30. Streaming, quality-gate and quarantine evidence (Day 4) and the final serving lineage (Day 5) are marked *pending* and will be added from those runs. This note is not legal advice or a compliance certificate.
+> **Status:** all sections are completed from my own Colab runs, 2026-11-30 to 2026-12-03. This note is not legal advice or a compliance certificate.
 
 ## Dataset and ownership
 
@@ -90,7 +90,20 @@ trusted Silver (75, Day 3) + quality_cases.csv (7) ─► candidate (82) ─► 
 
 Evidence: [Lab 05 notes](day04/LAB05_NOTES.md), [Lab 06 notes](day04/LAB06_NOTES.md). Producer offsets and consumed offsets reconciled exactly (219 = 219).
 
-**Pending:** the Gold/serving release (Day 5).
+### Day 5 lineage (executed)
+
+```
+approved Silver (75, Day 4) + unique GPS events (217, Day 4) + drivers
+   │  build 8 products in one candidate release; events counted per trip BEFORE the join
+   ▼
+mini_lakehouse/serving_releases/cc2f6428…/   release.json (paths, Delta versions, row counts, content SHA-256)
+   ├─ bi.* (dim_zone 3, dim_driver 6, dim_date 3, fact_trips 75) and gold.* (zone_hourly_demand 75, driver_daily 18)
+   └─ ai.zone_hourly_features 3 (cutoff 2026-06-04T03:05Z, allowlisted inputs only), ai.zone_hourly_labels 3 (UNOBSERVED)
+   ▼
+CSV exports, one per product, each read back and hashed (export run 12960e99…)
+```
+
+A failed candidate build (injected error) did **not** change the published release pointer; the rebuild produced identical content hashes. Evidence: [Lab 07 notes](day05/LAB07_NOTES.md), [Lab 08 notes](day05/LAB08_NOTES.md).
 
 ### Intended access per layer (design decision)
 
@@ -99,7 +112,8 @@ Evidence: [Lab 05 notes](day04/LAB05_NOTES.md), [Lab 06 notes](day04/LAB06_NOTES
 | Source files | Original deliveries | Operator only; read-only, never edited |
 | Bronze | Raw receipts with identifiers (`driver_id`, `trip_id`, GPS coordinates) and duplicate deliveries | Operator and steward, for audit and replay |
 | Silver | One validated row per trip | Steward and data engineers building Gold |
-| Gold / BI | Aggregates (city, zone, driver-day) | Consumers and analysts; no raw GPS traces |
+| Gold / BI | Aggregates (city, zone, driver-day) and the trip fact without coordinates | Consumers and analysts; no raw GPS traces |
+| AI features / labels | Allowlisted, cutoff-safe features; unobserved labels | Model developers; never trip/driver IDs, raw GPS or future values |
 
 Raw identifiers stay in Bronze and Silver. BI outputs should expose aggregates, not raw location traces.
 

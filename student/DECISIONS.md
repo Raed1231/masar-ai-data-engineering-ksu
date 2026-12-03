@@ -104,3 +104,23 @@ Approved corrections **replace** values by `source_revision`, applied with a sin
 - Dedup is a batch step after the stream; a continuous production stream would need stateful dedup with a watermark.
 - Quarantine tables grow and must be retained and reviewed; they hold raw values, so access should be limited to the steward.
 - The broker is unauthenticated and loopback-only by design. Exposing it beyond the runtime would require authentication and TLS first.
+
+## D6 · Versioned serving releases with separate BI and AI grains (Day 5)
+
+### Decision
+
+Publish all 8 serving products together as one **release**, with a manifest of paths, Delta versions, row counts and content hashes. Switch the "latest" pointer only after every table is built and validated. Consumers read through the manifest. BI keeps one row per trip, while AI keeps one row per zone and prediction hour, using only allowlisted features available before the cutoff. Labels whose outcome is still in the future stay `UNOBSERVED` with a null value, never 0.
+
+**Alternatives considered:** overwriting serving tables in place (a failed build would leave a half-updated release); joining raw GPS events to trips before summing fares (it multiplies revenue); filling missing future labels with 0 (it teaches a model that nothing happened).
+
+### Reason and evidence
+
+- **LO6/LO7:** BI reconciled to 75 trips and SAR 1,880.60 (25 per zone), and the 217 events were counted per trip before the join.
+- The AI features used only data available by `2026-06-04T03:05Z` (max source availability 03:00Z), and all 3 labels stayed `UNOBSERVED`.
+- **LO8:** an injected failure did not move the release pointer, and the rebuild had a new ID with identical content hashes for all 8 tables.
+
+### Consequences
+
+- Every release is kept, so storage grows; a retention rule for old and failed releases is needed.
+- Consumers must cite a release ID, which adds a step but makes every number reproducible.
+- `zone_key` is a city proxy, so the AI features are coarse; real zones would need a geography model.
